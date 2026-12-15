@@ -33,3 +33,19 @@ LLM is used only for intake extraction, never for math. Rate limiting per IP, ma
 ## Handling 10,000 reports a day
 
 Stateless API routes scale horizontally; report storage moves to indexed Postgres with the public report rendered from a cached snapshot; OG images generated once and CDN-cached; LLM intake stays the bottleneck, so extraction results are cached by input hash and the daily cap becomes a per-IP fair-use queue.
+
+## Code layout (Day 1)
+
+```
+src/app/                 Routes. page.tsx = landing, analyze/ = workload form, api/workload/ = validation endpoint
+src/components/layout/   Header and footer shared by all pages
+src/components/landing/  Landing page sections
+src/components/ui/       Small reusable primitives (ButtonLink, Field)
+src/components/workload/ Client-side workload form
+src/lib/types/           Shared constants and API response types
+src/lib/validation/      Zod schema + parseWorkload (used by both client and server)
+src/lib/pricing/         Interfaces only; catalogue arrives Day 2 with sourced, dated prices
+src/lib/cost/            Interfaces only; pure cost engine arrives Day 2
+```
+
+Rule: `src/lib` has no React or Next imports, so the engine stays pure and unit-testable.

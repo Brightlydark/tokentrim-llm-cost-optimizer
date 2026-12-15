@@ -6,7 +6,13 @@ TokenTrim is a free web tool for engineers and founders who pay for LLM APIs: de
 
 ## Quick start
 
-Coming with the first working build. Planned stack: Next.js + TypeScript, deterministic cost engine in pure TypeScript, LLM used only for plain-English intake.
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+Stack: Next.js + TypeScript + Tailwind. Deterministic cost engine in pure TypeScript (not yet implemented); LLM used only for plain-English intake (not yet implemented).
 
 ## Decisions
 
