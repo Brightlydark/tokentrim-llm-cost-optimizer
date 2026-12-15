@@ -1,0 +1,35 @@
+# Architecture
+
+## Stack choice
+
+Next.js + TypeScript. Reasons: one codebase for the marketing/results pages and the serverless API routes (LLM intake, lead capture, report storage), first-class Open Graph image generation for shareable report URLs, and TypeScript so the cost engine's money math is typed and testable. Tailwind for styling speed without a dashboard template.
+
+## System diagram
+
+```mermaid
+flowchart LR
+  A[Visitor] --> B[Plain-English intake]
+  A --> C[Manual workload form]
+  B --> D[LLM extraction + schema validation]
+  D -->|invalid / timeout| C
+  D --> E[Review extracted lines]
+  C --> E
+  E --> F[Deterministic cost engine]
+  F --> G[Results page + lever chart]
+  G --> H[Email capture]
+  H --> I[(Report storage)]
+  I --> J[Transactional email with report link]
+  G --> K[Shareable public URL + OG image]
+```
+
+## Data flow
+
+Plain-English description -> LLM structured output -> schema validation in code -> user reviews/edits inferred fields -> deterministic engine (current cost, downgrade, caching, batch, routing, committed capacity, applied in a fixed order to avoid double-counting) -> results -> optional email capture -> stored report -> public share URL with email/company stripped.
+
+## Keeping LLM cost and latency bounded
+
+LLM is used only for intake extraction, never for math. Rate limiting per IP, maximum input length, and a hard daily spend cap on the API key; when the cap is hit, intake falls back to the manual form with a clear message. The tool must work with the AI turned off.
+
+## Handling 10,000 reports a day
+
+Stateless API routes scale horizontally; report storage moves to indexed Postgres with the public report rendered from a cached snapshot; OG images generated once and CDN-cached; LLM intake stays the bottleneck, so extraction results are cached by input hash and the daily cap becomes a per-IP fair-use queue.
