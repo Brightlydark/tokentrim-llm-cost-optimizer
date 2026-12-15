@@ -12,3 +12,8 @@ Running technical notes during the build. BUILD_LOG.md is the daily summary; thi
 - Pricing/cost modules are interfaces only; no prices or savings are computed anywhere yet.
 - Dropped scaffold's turbopack Tailwind loader for the standard `@tailwindcss/postcss` plugin; pinned `@types/node@22` to satisfy vitest peer deps. System font stack (no Google Fonts network dependency).
 - Verified: typecheck, lint, 5 unit tests, production build, curl smoke test of pages and API.
+
+## Day 1 integration verification
+- Claude's foundation commit (235303f, parent = our Day 1 head) integrated on a separate branch after isolated archive inspection: no non-sample git hooks, no install scripts in package.json, standard dependencies only, documentation changes additive.
+- Independently verified: npm ci, ESLint, tsc --noEmit, 5/5 Vitest tests, production build (routes /, /analyze, /api/workload), and live behaviour — GET / and /analyze 200, valid POST 200, invalid POST 422 with per-field errors, malformed JSON 400.
+- Known gaps carried forward: form is single workload line, no persistence across reloads, providers list lacks DeepSeek and an open-weight host, model is free text until the catalogue lands, no task-type/quality/prefix/batch fields yet.
