@@ -1,17 +1,35 @@
 import type { Provider } from "@/lib/types/workload";
 
-/** One priced model. Every entry must carry its source and retrieval date (never invented). */
+export type ProviderTier = "flagship" | "mid" | "smallest";
+
+/**
+ * One priced model. Every entry must carry its official source and the date
+ * it was checked (never invented). Unoffered features are null: the cost
+ * engine treats null as "lever unavailable" and says so honestly.
+ * Cache-write, where a provider prices two TTLs, records the shortest TTL;
+ * the longer TTL price is in notes.
+ */
 export interface ModelPrice {
+  id: string;
   provider: Provider;
-  model: string;
+  providerModelId: string;
+  displayName: string;
+  providerTier: ProviderTier;
   inputUsdPerMillionTokens: number;
   outputUsdPerMillionTokens: number;
+  cacheWriteUsdPerMillionTokens: number | null;
+  cacheReadUsdPerMillionTokens: number | null;
+  batch:
+    | { inputUsdPerMillionTokens: number; outputUsdPerMillionTokens: number }
+    | { discountPct: number }
+    | null;
+  contextWindowTokens: number | null;
   sourceUrl: string;
-  retrievedOn: string; // ISO date, e.g. 2026-12-16
+  retrievedOn: string; // ISO date checked, e.g. 2026-12-16
+  notes?: string;
 }
 
 export interface PricingCatalogue {
   find(provider: Provider, model: string): ModelPrice | undefined;
   list(): ModelPrice[];
 }
-// Day 2: implement a catalogue backed by verified data and PRICING_SOURCES.md.
