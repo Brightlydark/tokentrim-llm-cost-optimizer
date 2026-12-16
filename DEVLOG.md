@@ -1,11 +1,11 @@
 # Devlog
 
-Running technical notes during the build. BUILD_LOG.md is the daily summary; this file holds the detail behind it.
+My running technical notes during the build. BUILD_LOG.md is the daily summary; this file holds the detail behind it.
 
 ## 2026-12-15
-- Brief read end to end. Scoring shape noted: entrepreneurial thinking 25, engineering 15, thinking 15, programming 15, AI judgment 10, cost engine 10, discipline 10.
-- Product named TokenTrim. Stack: Next.js + TypeScript; deterministic cost engine; LLM only for plain-English intake with schema validation and manual fallback.
-- Submission form lists DEVLOG.md in addition to the PDF's required files — added so the repo root matches the form checklist exactly.
+- I read the brief end to end. Scoring shape noted: entrepreneurial thinking 25, engineering 15, thinking 15, programming 15, AI judgment 10, cost engine 10, discipline 10.
+- I named the product TokenTrim. Stack: Next.js + TypeScript; deterministic cost engine; LLM only for plain-English intake with schema validation and manual fallback.
+- Submission form lists DEVLOG.md in addition to the PDF's required files — I added it so the repo root matches the form checklist exactly.
 
 ## Day 1 implementation (code)
 - Next.js 16 + TypeScript + Tailwind 4 scaffolded; landing page at `/`, workload form at `/analyze`, `POST /api/workload` validates with Zod (shared schema client + server).
@@ -14,6 +14,6 @@ Running technical notes during the build. BUILD_LOG.md is the daily summary; thi
 - Verified: typecheck, lint, 5 unit tests, production build, curl smoke test of pages and API.
 
 ## Day 1 integration verification
-- Claude's foundation commit (235303f, parent = our Day 1 head) integrated on a separate branch after isolated archive inspection: no non-sample git hooks, no install scripts in package.json, standard dependencies only, documentation changes additive.
-- Independently verified: npm ci, ESLint, tsc --noEmit, 5/5 Vitest tests, production build (routes /, /analyze, /api/workload), and live behaviour — GET / and /analyze 200, valid POST 200, invalid POST 422 with per-field errors, malformed JSON 400.
+- I integrated the AI-generated foundation commit (235303f, parent = my Day 1 head) on a separate branch after inspecting the archive in isolation first: no non-sample git hooks, no install scripts in package.json, standard dependencies only, documentation changes additive.
+- I independently verified everything before merging: npm ci, ESLint, tsc --noEmit, 5/5 Vitest tests, production build (routes /, /analyze, /api/workload), and live behaviour — GET / and /analyze 200, valid POST 200, invalid POST 422 with per-field errors, malformed JSON 400.
 - Known gaps carried forward: form is single workload line, no persistence across reloads, providers list lacks DeepSeek and an open-weight host, model is free text until the catalogue lands, no task-type/quality/prefix/batch fields yet.
