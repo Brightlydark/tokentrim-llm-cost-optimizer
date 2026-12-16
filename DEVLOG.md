@@ -17,3 +17,10 @@ My running technical notes during the build. BUILD_LOG.md is the daily summary; 
 - I integrated the AI-generated foundation commit (235303f, parent = my Day 1 head) on a separate branch after inspecting the archive in isolation first: no non-sample git hooks, no install scripts in package.json, standard dependencies only, documentation changes additive.
 - I independently verified everything before merging: npm ci, ESLint, tsc --noEmit, 5/5 Vitest tests, production build (routes /, /analyze, /api/workload), and live behaviour — GET / and /analyze 200, valid POST 200, invalid POST 422 with per-field errors, malformed JSON 400.
 - Known gaps carried forward: form is single workload line, no persistence across reloads, providers list lacks DeepSeek and an open-weight host, model is free text until the catalogue lands, no task-type/quality/prefix/batch fields yet.
+
+## 2026-12-16 — pricing catalogue
+- Extended the shared Provider type with deepseek and together; extended ModelPrice with cache-write/read, batch (explicit prices or discount %), context window, source URL and checked date. Unoffered features are null.
+- 17 models catalogued. DeepSeek has no mid tier; Together open-weight ladder substitutes for Llama, which is no longer per-token priced on Groq/Together.
+- OpenAI background/batch is 30% below Standard (2h) and 40% below (8h) — recorded 30% conservatively. Cache-write records the shortest TTL where two are priced.
+- PRICING_SOURCES.md generated from the catalogue data; MODEL_TIERS.md placements are provider-positioning judgements, flagged as such, no invented benchmark scores.
+- Verified: typecheck, lint, 8/8 tests, production build.
