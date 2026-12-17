@@ -49,3 +49,57 @@ src/lib/cost/            Interfaces only; pure cost engine arrives Day 2
 ```
 
 Rule: `src/lib` has no React or Next imports, so the engine stays pure and unit-testable.
+
+## Cost engine (Day 3)
+
+The engine in `src/lib/cost/` is pure deterministic TypeScript: no LLM, no
+I/O, no clock, no randomness. I keep the LLM strictly for intake extraction;
+every number in a report comes from this code and the dated pricing catalogue
+in `src/lib/pricing/`, so a reviewer can reproduce any figure by hand.
+
+Levers are applied in one fixed order — current cost, downgrade, routing,
+caching, batch — and each lever's saving is measured against the cost left
+after the previous levers. I chose sequential marginal attribution because
+the levers interact: if I valued caching at the original model's cache
+prices and also claimed the downgrade, I would count the same tokens twice.
+In this order, caching is valued at the final models' cache prices, and
+batch is applied only to the non-cached portion, because I do not want to
+assume batch and cache discounts stack on the same tokens. Lever
+contributions therefore sum exactly to the total saving; when I round them
+to cents for display, any residue goes on the largest lever so the displayed
+numbers still add up. A lever that cannot help contributes exactly zero with
+a note explaining why — savings are never negative and never invented.
+
+Downgrade picks the cheapest model for the line's actual input/output token
+mix whose quality tier for the task meets the user's requirement (the
+requirement is a floor). Routing then sends an assumed "easy" share of
+requests to the cheapest model one tier below the requirement, but only when
+the post-downgrade model sits above the cheapest tier and the routing target
+is genuinely cheaper for that mix. My easy-share assumptions are explicit
+constants in the engine: classification/extraction 70%, summarisation 60%,
+RAG/Q&A 50%, chat 40%, code generation 30%, agentic 20%. They are judgement
+calls — constrained, verifiable tasks route most; open-ended multi-step work
+routes least — and the report states the assumption wherever routing is
+claimed, so a customer can challenge it.
+
+Caching prices the repeated-prefix share of input at each final model's
+cache-read price, weighted across the routing split. I also charge cache
+writes: one unique prefix refreshed daily, 30 writes a month of the
+per-request prefix size at the cache-write price. It is small, but leaving
+it out would overstate the saving. Where a provider publishes no cache
+pricing, that portion gets no caching saving and the report says caching is
+unavailable for that model; where it publishes a cache-read price but no
+write price, I charge no write cost and say so. The same honesty rule
+applies to batch: no published batch pricing means no batch saving.
+
+Committed capacity is a flat 20% off the optimised monthly spend, reported
+separately as additional upside ("with Meterline committed capacity"). It is
+deliberately not inside the optimised total, the lever chart or the lever
+sum, and the 20% assumption is stated wherever the number appears.
+
+Money is USD at full precision internally; rounding (half-up to cents)
+happens only for display, and annual figures are the unrounded monthly
+figure times 12. The catalogue and quality tiers are injected into the
+engine, which is how the tests substitute a small fixture catalogue with
+hand-calculated expected values, including a proof that the levers do not
+double-count.
