@@ -71,10 +71,27 @@ provider has catalogued models; localStorage serialisation round-trips;
 corrupt or stale persisted state falls back safely; duplicate persisted line
 ids are renumbered.
 
-## Not yet covered
+## LLM-output validation (`src/lib/intake/parse.test.ts`, 6 tests)
 
-LLM-output validation tests (schema validation of extracted intake JSON and
-the manual-form fallback) arrive with the plain-English intake on Day 4. They
-do not exist yet and are not claimed here. The assignment minimum is 8 tests
-including 5+ on the cost engine and 2+ on LLM-output validation; the engine
-requirement is met, the LLM requirement is Day 4 work.
+Fixture strings only, no live API: a valid extraction passes with its
+inferred-field markers preserved; markdown-fenced JSON and a bare array of
+lines are accepted; non-JSON output is rejected; schema-invalid output
+(share above 1, unknown task type, missing field, zero lines) is rejected;
+an unknown model id is rejected rather than coerced; missing/duplicate
+inferred-field markers are normalised. This meets the assignment minimum
+of 8 tests including 5+ on the cost engine and 2+ on LLM-output validation.
+The manual-form fallback itself is UI behaviour: every intake failure
+returns an error message and leaves the form usable (see PROMPTS.md).
+
+## Intake route helpers (`src/lib/intake/route-helpers.test.ts`, 9 tests)
+
+Pure helpers extracted from the route so its branches are testable without
+a live API: client-IP extraction trusts only platform-set headers
+(`x-vercel-forwarded-for` / `cf-connecting-ip`), never raw
+`x-forwarded-for`, with a shared "unknown" fallback; the fixed-window rate
+limiter allows, limits and resets per bucket; fetch timeout maps to 504
+and other failures to 502; `stop_reason: "max_tokens"` is an explicit
+incomplete-output error; empty provider payloads are rejected; the user
+description is JSON-encoded so delimiter/injection text cannot break out
+of the data block; extracted labels over 80 characters are rejected. The
+live Anthropic API path itself is untested until a real key is configured.

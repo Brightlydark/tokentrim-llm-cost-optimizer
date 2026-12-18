@@ -4,9 +4,9 @@ TokenTrim is a free web tool for engineers and founders who pay for LLM APIs: de
 
 > Status: Round 1 take-home build in progress (6 days, started 15 Dec 2026). Deployed URL, screenshots and demo video land here as they ship.
 
-**Implemented so far:** pricing catalogue (17 models, 6 providers, sourced and dated), per-task quality tiers, the deterministic cost engine with its test suite, the multi-line workload form (add/remove lines, catalogue model selectors, task type and quality requirement per line, state persisted across reloads), and the results dashboard (annual savings headline, per-line breakdown with top-3 model comparison, lever contribution chart).
+**Implemented so far:** pricing catalogue (17 models, 6 providers, sourced and dated), per-task quality tiers, the deterministic cost engine with its test suite, the multi-line workload form (add/remove lines, catalogue model selectors, task type and quality requirement per line, state persisted across reloads), the results dashboard (annual savings headline, per-line breakdown with top-3 model comparison, lever contribution chart), and plain-English AI intake (LLM extraction into the form for review, model-declared inferred fields marked, manual-form fallback on any failure; needs `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL`). The intake live API path is untested until a real key is configured, and the hard $5/day spend cap plus durable rate limiter are still to land, so that feature is not fully complete yet.
 
-**Still pending:** plain-English AI intake, lead capture with email and abuse limits, shareable report URL with OG image, and deployment.
+**Still pending:** live-API verification of AI intake with its $5/day spend cap and durable limiter, lead capture with email and abuse limits, shareable report URL with OG image, and deployment.
 
 ## Quick start
 
@@ -16,7 +16,7 @@ npm run dev        # http://localhost:3000
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-Stack: Next.js + TypeScript + Tailwind. The deterministic cost engine is pure TypeScript in `src/lib/cost/`; an LLM will be used only for plain-English intake (not yet implemented), never for the maths.
+Stack: Next.js + TypeScript + Tailwind. The deterministic cost engine is pure TypeScript in `src/lib/cost/`; an LLM is used only for plain-English intake extraction (`src/lib/intake/`, documented in PROMPTS.md), never for the maths. Without `ANTHROPIC_API_KEY` the intake panel reports it is not configured and the manual form works as normal.
 
 ## Decisions
 

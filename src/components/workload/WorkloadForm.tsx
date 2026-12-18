@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Field, inputClass } from "@/components/ui/Field";
+import { IntakePanel } from "@/components/workload/IntakePanel";
 import { ResultsDashboard } from "@/components/workload/ResultsDashboard";
+import type { ExtractedLine, InferredField } from "@/lib/intake/parse";
+import { MODELS } from "@/lib/pricing/models";
 import { analyseWorkload } from "@/lib/cost/engine";
 import type { CostReport } from "@/lib/cost/types";
 import { TASK_TYPES, QUALITY_TIERS } from "@/lib/pricing/tiers";
@@ -40,6 +43,8 @@ export function WorkloadForm() {
   const [errors, setErrors] = useState<Record<string, LineErrors>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [report, setReport] = useState<CostReport | null>(null);
+  // Fields the AI guessed, per line id, shown as "inferred" until edited.
+  const [inferred, setInferred] = useState<Record<string, InferredField[]>>({});
   const counter = useRef(3);
   // True only on the client after hydration; server render uses the example.
   const hydrated = useSyncExternalStore(
@@ -62,8 +67,46 @@ export function WorkloadForm() {
     if (hydrated) window.localStorage.setItem(STORAGE_KEY, serializeLines(lines));
   }, [lines, hydrated]);
 
-  const update = (id: string, patch: Partial<FormLine>) =>
+  const update = (id: string, patch: Partial<FormLine>) => {
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    // Editing a field means the user has reviewed it: drop its inferred mark.
+    const edited = Object.keys(patch);
+    setInferred((prev) => {
+      if (!prev[id]) return prev;
+      const formToExtracted: Record<string, InferredField> = {
+        modelId: "currentModelId",
+        repeatedPrefixPct: "repeatedPrefixShare",
+        batchEligiblePct: "batchEligibleShare",
+      };
+      const cleared = new Set(edited.map((f) => formToExtracted[f] ?? f));
+      return { ...prev, [id]: prev[id].filter((f) => !cleared.has(f)) };
+    });
+  };
+
+  // AI extraction populates the form for review. It never runs the analysis:
+  // the previous report is cleared so stale numbers cannot be mistaken for
+  // results from unreviewed extraction.
+  const applyExtraction = (extracted: ExtractedLine[]) => {
+    const formLines: FormLine[] = extracted.slice(0, MAX_LINES).map((line) => ({
+      id: line.id,
+      label: line.label ?? "",
+      provider: MODELS.find((m) => m.id === line.currentModelId)?.provider ?? "anthropic",
+      modelId: line.currentModelId,
+      requestsPerMonth: String(line.requestsPerMonth),
+      avgInputTokens: String(line.avgInputTokens),
+      avgOutputTokens: String(line.avgOutputTokens),
+      taskType: line.taskType,
+      qualityRequirement: line.qualityRequirement,
+      repeatedPrefixPct: String(Math.round(line.repeatedPrefixShare * 100)),
+      batchEligiblePct: String(Math.round(line.batchEligibleShare * 100)),
+    }));
+    counter.current = Math.max(counter.current, formLines.length + 1);
+    setLines(formLines);
+    setInferred(Object.fromEntries(extracted.map((l) => [l.id, l.inferredFields])));
+    setErrors({});
+    setFormError(null);
+    setReport(null);
+  };
 
   const changeProvider = (line: FormLine, provider: Provider) =>
     update(line.id, { provider, modelId: modelsForProvider(provider)[0].id });
@@ -95,17 +138,21 @@ export function WorkloadForm() {
 
   return (
     <>
+      <IntakePanel onExtracted={applyExtraction} />
+
       <form onSubmit={onSubmit} noValidate className="mt-8 space-y-6">
         {lines.map((line, index) => {
           const lineErrors = errors[line.id] ?? {};
           const fid = (field: string) => `${line.id}-${field}`;
           const describedBy = (field: keyof FormLine) =>
             lineErrors[field] ? `${fid(field)}-error` : undefined;
+          const inferredMark = (field: InferredField) =>
+            inferred[line.id]?.includes(field) ? " (inferred — please check)" : "";
           return (
             <fieldset key={line.id} className="rounded-lg border border-line bg-panel p-6">
               <legend className="px-1 font-semibold">Workload line {index + 1}</legend>
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field id={fid("label")} label="Label (optional)">
+                <Field id={fid("label")} label={`Label (optional)${inferredMark("label")}`}>
                   <input
                     id={fid("label")}
                     value={line.label}
@@ -114,7 +161,7 @@ export function WorkloadForm() {
                     className={inputClass}
                   />
                 </Field>
-                <Field id={fid("taskType")} label="Task type">
+                <Field id={fid("taskType")} label={`Task type${inferredMark("taskType")}`}>
                   <select
                     id={fid("taskType")}
                     value={line.taskType}
@@ -138,7 +185,7 @@ export function WorkloadForm() {
                     ))}
                   </select>
                 </Field>
-                <Field id={fid("modelId")} label="Current model" error={lineErrors.modelId}>
+                <Field id={fid("modelId")} label={`Current model${inferredMark("currentModelId")}`} error={lineErrors.modelId}>
                   <select
                     id={fid("modelId")}
                     value={line.modelId}
@@ -154,7 +201,7 @@ export function WorkloadForm() {
                     ))}
                   </select>
                 </Field>
-                <Field id={fid("requestsPerMonth")} label="Requests per month" error={lineErrors.requestsPerMonth}>
+                <Field id={fid("requestsPerMonth")} label={`Requests per month${inferredMark("requestsPerMonth")}`} error={lineErrors.requestsPerMonth}>
                   <input
                     id={fid("requestsPerMonth")}
                     inputMode="numeric"
@@ -165,7 +212,7 @@ export function WorkloadForm() {
                     className={inputClass}
                   />
                 </Field>
-                <Field id={fid("qualityRequirement")} label="Quality requirement">
+                <Field id={fid("qualityRequirement")} label={`Quality requirement${inferredMark("qualityRequirement")}`}>
                   <select
                     id={fid("qualityRequirement")}
                     value={line.qualityRequirement}
@@ -179,7 +226,7 @@ export function WorkloadForm() {
                 </Field>
                 <Field
                   id={fid("avgInputTokens")}
-                  label="Average input tokens per request"
+                  label={`Average input tokens per request${inferredMark("avgInputTokens")}`}
                   hint="Each line is priced as one average request. If request lengths vary widely around a long-context threshold, add separate lines per length band — an average can price differently from the real mix."
                   error={lineErrors.avgInputTokens}
                 >
@@ -193,7 +240,7 @@ export function WorkloadForm() {
                     className={inputClass}
                   />
                 </Field>
-                <Field id={fid("avgOutputTokens")} label="Average output tokens per request" error={lineErrors.avgOutputTokens}>
+                <Field id={fid("avgOutputTokens")} label={`Average output tokens per request${inferredMark("avgOutputTokens")}`} error={lineErrors.avgOutputTokens}>
                   <input
                     id={fid("avgOutputTokens")}
                     inputMode="numeric"
@@ -206,7 +253,7 @@ export function WorkloadForm() {
                 </Field>
                 <Field
                   id={fid("repeatedPrefixPct")}
-                  label="Repeated prefix share (%)"
+                  label={`Repeated prefix share (%)${inferredMark("repeatedPrefixShare")}`}
                   hint="Share of input tokens that are the same system prompt / context every request. This is what prompt caching can discount."
                   error={lineErrors.repeatedPrefixPct}
                 >
@@ -222,7 +269,7 @@ export function WorkloadForm() {
                 </Field>
                 <Field
                   id={fid("batchEligiblePct")}
-                  label="Batch-eligible share (%)"
+                  label={`Batch-eligible share (%)${inferredMark("batchEligibleShare")}`}
                   hint="Share of requests that can wait for batch/background processing instead of answering instantly."
                   error={lineErrors.batchEligiblePct}
                 >
