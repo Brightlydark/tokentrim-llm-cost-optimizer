@@ -106,10 +106,13 @@ describe("cost engine: current cost and downgrade", () => {
     expect(r.notes.join(" ")).toMatch(/already/i);
   });
 
-  it("never recommends a more expensive downgrade", () => {
+  it("never claims a more expensive downgrade as a saving", () => {
     // On C ($125) with a good-enough floor: cheapest qualifying is B ($500).
+    // B is the compliant recommendation, but no downgrade saving is claimed
+    // and optimised never rises above the current cost.
     const r = analyseOne(line({ currentModelId: "c" }));
-    expect(r.recommendedModelId).toBe("c");
+    expect(r.recommendedModelId).toBe("b");
+    expect(r.recommendedCompliantMonthlyUsd).toBe(500);
     expect(r.leverContributionsUsd.downgrade).toBe(0);
     expect(r.optimisedMonthlyUsd).toBeLessThanOrEqual(r.currentMonthlyUsd);
   });
@@ -117,7 +120,7 @@ describe("cost engine: current cost and downgrade", () => {
 
 describe("cost engine: routing, caching, batch", () => {
   it("routing is zero with a note when already at the cheapest tier", () => {
-    const r = analyseOne(line({ currentModelId: "c" }));
+    const r = analyseOne(line({ currentModelId: "c", qualityRequirement: "cheapest-that-works" }));
     expect(r.leverContributionsUsd.routing).toBe(0);
     expect(r.notes.join(" ")).toMatch(/Routing does not apply/);
   });
@@ -312,6 +315,184 @@ describe("cost engine: invariants, flags, top-3", () => {
     expect(formatUsd(1234.5)).toBe("$1,234.50");
     expect(formatUsd(203.520625)).toBe("$203.52");
     expect(formatUsd(0)).toBe("$0.00");
+  });
+});
+
+describe("cost engine: current model below the quality requirement", () => {
+  it("claims no lever savings against a non-compliant baseline when qualifying models cost more", () => {
+    // C is cheapest-that-works ($125) but the requirement is good-enough;
+    // cheapest qualifying is B at $500. Prefix/batch shares are set to prove
+    // routing/caching/batch are not claimed either.
+    const r = analyseOne(
+      line({ currentModelId: "c", repeatedPrefixShare: 0.5, batchEligibleShare: 0.5 }),
+    );
+    expect(r.meetsQualityRequirement).toBe(false);
+    expect(r.currentMonthlyUsd).toBe(125);
+    expect(r.optimisedMonthlyUsd).toBe(125);
+    expect(r.monthlySavingsUsd).toBe(0);
+    expect(Object.values(r.leverContributionsUsd)).toEqual([0, 0, 0, 0]);
+    // The recommendation must be the cheapest QUALIFYING model (B), never
+    // the non-compliant current model C. Optimised stays at the current
+    // $125 with zero savings; the compliant cost is reported separately.
+    expect(r.recommendedModelId).toBe("b");
+    expect(r.recommendedCompliantMonthlyUsd).toBe(500);
+    expect(r.notes.join(" ")).toMatch(/does not meet your good-enough requirement/);
+    expect(r.notes.join(" ")).toMatch(/No compliant saving is claimed/);
+    expect(r.notes.join(" ")).not.toMatch(/already the cheapest model meeting/);
+    expect(r.recommendationReason).toMatch(/Model B at \$500\.00/);
+    expect(r.recommendationReason).toMatch(/upgrading costs \$375\.00 a month more/);
+    expect(r.recommendationReason).toMatch(/below your good-enough quality floor/);
+    // Top options still list qualifying models only.
+    expect(r.topOptions.map((o) => o.modelId)).toEqual(["b", "d", "a"]);
+  });
+
+  it("still claims the switch saving when a qualifying model is cheaper than the non-compliant current", () => {
+    // E is cheapest-that-works at 5/5 = $750 for this line; B is
+    // good-enough at $500, so switching is both compliant and cheaper.
+    const priceyCheap = fixtureModel({
+      id: "e",
+      providerTier: "smallest",
+      inputUsdPerMillionTokens: 5,
+      outputUsdPerMillionTokens: 5,
+    });
+    const catalogue: EngineCatalogue = {
+      models: [priceyCheap, B],
+      tiers: tiersFor({ e: "cheapest-that-works", b: "good-enough" }),
+    };
+    const r = analyseOne(line({ currentModelId: "e" }), catalogue);
+    expect(r.meetsQualityRequirement).toBe(false);
+    expect(r.recommendedModelId).toBe("b");
+    expect(r.recommendedCompliantMonthlyUsd).toBe(500);
+    expect(r.leverContributionsUsd.downgrade).toBeCloseTo(250, 9);
+    expect(r.notes.join(" ")).toMatch(/does not meet your good-enough requirement/);
+  });
+
+  it("recommends nothing when no supported model meets the requirement", () => {
+    // Only C (cheapest-that-works) is catalogued and the requirement is
+    // frontier: there is no compliant recommendation to make, and the
+    // non-compliant current model must not be dressed up as one.
+    const catalogue: EngineCatalogue = {
+      models: [C],
+      tiers: tiersFor({ c: "cheapest-that-works" }),
+    };
+    const r = analyseOne(line({ currentModelId: "c", qualityRequirement: "frontier" }), catalogue);
+    expect(r.meetsQualityRequirement).toBe(false);
+    expect(r.recommendedModelId).toBeNull();
+    expect(r.recommendedCompliantMonthlyUsd).toBeNull();
+    expect(r.optimisedMonthlyUsd).toBe(r.currentMonthlyUsd);
+    expect(r.monthlySavingsUsd).toBe(0);
+    expect(r.topOptions).toEqual([]);
+    expect(r.recommendationReason).toMatch(/no supported model meets it/);
+  });
+});
+
+describe("cost engine: long-context pricing band", () => {
+  // L: base 1/2, cache write 1.25 read 0.1, explicit batch 0.5/1.
+  // Above 1,000 avg input tokens the whole request reprices to
+  // 2/3, cache write 2.5 read 0.2, explicit batch 1/1.5.
+  const L = fixtureModel({
+    id: "l",
+    inputUsdPerMillionTokens: 1,
+    outputUsdPerMillionTokens: 2,
+    cacheWriteUsdPerMillionTokens: 1.25,
+    cacheReadUsdPerMillionTokens: 0.1,
+    batch: { inputUsdPerMillionTokens: 0.5, outputUsdPerMillionTokens: 1 },
+    longContext: {
+      thresholdInputTokens: 1_000,
+      inputUsdPerMillionTokens: 2,
+      outputUsdPerMillionTokens: 3,
+      cacheWriteUsdPerMillionTokens: 2.5,
+      cacheReadUsdPerMillionTokens: 0.2,
+      batch: { inputUsdPerMillionTokens: 1, outputUsdPerMillionTokens: 1.5 },
+    },
+  });
+  const catalogue: EngineCatalogue = { models: [L], tiers: tiersFor({ l: "good-enough" }) };
+  const longLine = (partial: Partial<WorkloadLineInput> = {}) =>
+    line({ currentModelId: "l", requestsPerMonth: 1_000, avgOutputTokens: 500, ...partial });
+
+  it("applies base rates below and at the threshold, band rates above it", () => {
+    // 1,000 requests x 500 output = 0.5M output tokens throughout.
+    // Below (999 avg in): 0.999M x $1 + 0.5M x $2 = $1.999.
+    expect(analyseOne(longLine({ avgInputTokens: 999 }), catalogue).currentMonthlyUsd).toBeCloseTo(1.999, 9);
+    // At threshold (1,000): base rates still apply: 1M x $1 + 0.5M x $2 = $2.
+    const at = analyseOne(longLine({ avgInputTokens: 1_000 }), catalogue);
+    expect(at.currentMonthlyUsd).toBeCloseTo(2, 9);
+    expect(at.notes.join(" ")).not.toMatch(/Long-context rates/);
+    // Above (1,001): whole request at band rates:
+    // 1.001M x $2 + 0.5M x $3 = $2.002 + $1.50 = $3.502.
+    const above = analyseOne(longLine({ avgInputTokens: 1_001 }), catalogue);
+    expect(above.currentMonthlyUsd).toBeCloseTo(3.502, 9);
+    expect(above.notes.join(" ")).toMatch(/Long-context rates were applied to the whole request on Model L/);
+  });
+
+  it("values caching and explicit batch at long-context rates above the threshold", () => {
+    // 2,000 avg in, 500 out, 1,000 requests: 2M input, 0.5M output.
+    // Current at band rates: 2x$2 + 0.5x$3 = $5.50.
+    // Caching 50% prefix: non-cached 1M x $2 + cached 1M x $0.2 + output
+    // $1.50 + writes (1,000 prefix tokens x 30 x $2.5/1M = $0.075)
+    // = $3.775 -> saving $1.725.
+    // Batch 100% eligible on non-cached only: list $2 + $1.50 = $3.50 vs
+    // band batch cost 1M x $1 + 0.5M x $1.5 = $1.75 -> saving $1.75.
+    const r = analyseOne(
+      longLine({ avgInputTokens: 2_000, repeatedPrefixShare: 0.5, batchEligibleShare: 1 }),
+      catalogue,
+    );
+    expect(r.currentMonthlyUsd).toBeCloseTo(5.5, 9);
+    expect(r.leverContributionsUsd.caching).toBeCloseTo(1.725, 9);
+    expect(r.leverContributionsUsd.batch).toBeCloseTo(1.75, 9);
+    expect(r.optimisedMonthlyUsd).toBeCloseTo(2.025, 9);
+  });
+
+  // A line models ONE average request, not a distribution. These two tests
+  // pin that documented behaviour for mixed request lengths and show the
+  // supported remedy: split the traffic into one line per length band,
+  // each priced against the threshold on its own average.
+  it("average above the threshold reprices the whole line; split lines price each band", () => {
+    // Real mix: 1 request of 2,000 input tokens + 1 of 100 (output 0).
+    // As one line the average is 1,050 > 1,000, so band rates ($2/1M)
+    // apply to all 2,100 tokens: $0.0042 — the short request is repriced
+    // even though it never crossed the threshold.
+    const averaged = analyseOne(
+      longLine({ requestsPerMonth: 2, avgInputTokens: 1_050, avgOutputTokens: 0 }),
+      catalogue,
+    );
+    expect(averaged.currentMonthlyUsd).toBeCloseTo(0.0042, 9);
+    expect(averaged.notes.join(" ")).toMatch(/Long-context rates were applied/);
+    // Split into length bands: long line 2,000 x $2/1M = $0.004, short
+    // line 100 x $1/1M = $0.0001; total $0.0041, the true mixed price.
+    const split = analyseWorkload(
+      [
+        longLine({ id: "long", requestsPerMonth: 1, avgInputTokens: 2_000, avgOutputTokens: 0 }),
+        longLine({ id: "short", requestsPerMonth: 1, avgInputTokens: 100, avgOutputTokens: 0 }),
+      ],
+      catalogue,
+    );
+    expect(split.currentMonthlyUsd).toBeCloseTo(0.0041, 9);
+    expect(split.currentMonthlyUsd).toBeLessThan(averaged.currentMonthlyUsd);
+  });
+
+  it("average below the threshold hides a long request; split lines surface it", () => {
+    // Real mix: 1 request of 2,000 input tokens + 9 of 100 (output 0).
+    // One line: average 290 <= 1,000, so base rates ($1/1M) price all
+    // 2,900 tokens: $0.0029, and no long-context note fires — the long
+    // request is hidden by the average.
+    const averaged = analyseOne(
+      longLine({ requestsPerMonth: 10, avgInputTokens: 290, avgOutputTokens: 0 }),
+      catalogue,
+    );
+    expect(averaged.currentMonthlyUsd).toBeCloseTo(0.0029, 9);
+    expect(averaged.notes.join(" ")).not.toMatch(/Long-context rates/);
+    // Split: long line $0.004 at band rates + short line 900 x $1/1M =
+    // $0.0009; total $0.0049, materially above the averaged estimate.
+    const split = analyseWorkload(
+      [
+        longLine({ id: "long", requestsPerMonth: 1, avgInputTokens: 2_000, avgOutputTokens: 0 }),
+        longLine({ id: "short", requestsPerMonth: 9, avgInputTokens: 100, avgOutputTokens: 0 }),
+      ],
+      catalogue,
+    );
+    expect(split.currentMonthlyUsd).toBeCloseTo(0.0049, 9);
+    expect(split.currentMonthlyUsd).toBeGreaterThan(averaged.currentMonthlyUsd);
   });
 });
 

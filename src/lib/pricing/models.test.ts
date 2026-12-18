@@ -9,7 +9,7 @@ describe("pricing catalogue", () => {
       expect(m.inputUsdPerMillionTokens).toBeGreaterThan(0);
       expect(m.outputUsdPerMillionTokens).toBeGreaterThan(0);
       expect(m.sourceUrl).toMatch(/^https:\/\//);
-      expect(m.retrievedOn).toBe("2026-12-16");
+      expect(["2026-12-16", "2026-12-17"]).toContain(m.retrievedOn);
       for (const v of [m.cacheWriteUsdPerMillionTokens, m.cacheReadUsdPerMillionTokens]) {
         expect(v === null || v > 0).toBe(true);
       }
@@ -34,5 +34,36 @@ describe("pricing catalogue", () => {
     expect(meetsRequirement("openai-gpt-6-luna", "classification-extraction", "good-enough")).toBe(true);
     expect(meetsRequirement("openai-gpt-6-luna", "agentic", "frontier")).toBe(false);
     expect(getModel("deepseek-flash")?.provider).toBe("deepseek");
+  });
+
+  it("records long-context bands on the four models that publish them", () => {
+    const expected: Record<string, number> = {
+      "openai-gpt-6-3-astra": 272_000,
+      "openai-gpt-6-2-sol": 272_000,
+      "openai-gpt-6-luna": 272_000,
+      "anthropic-claude-haiku-5-5": 100_000,
+    };
+    for (const m of MODELS) {
+      const threshold = expected[m.id];
+      if (threshold === undefined) {
+        expect(m.longContext).toBeUndefined();
+        continue;
+      }
+      expect(m.longContext?.thresholdInputTokens).toBe(threshold);
+      expect(m.retrievedOn).toBe("2026-12-17");
+      const band = m.longContext;
+      if (!band) throw new Error(`missing longContext on ${m.id}`);
+      expect(band.inputUsdPerMillionTokens).toBeGreaterThan(0);
+      expect(band.outputUsdPerMillionTokens).toBeGreaterThan(0);
+      for (const v of [band.cacheWriteUsdPerMillionTokens, band.cacheReadUsdPerMillionTokens]) {
+        expect(v === null || v > 0).toBe(true);
+      }
+      if (band.batch && "discountPct" in band.batch) {
+        expect(band.batch.discountPct).toBeGreaterThan(0);
+      } else if (band.batch) {
+        expect(band.batch.inputUsdPerMillionTokens).toBeGreaterThan(0);
+        expect(band.batch.outputUsdPerMillionTokens).toBeGreaterThan(0);
+      }
+    }
   });
 });

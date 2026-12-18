@@ -1,5 +1,7 @@
 # Model Tiers
 
+These tiers are heuristic quality assumptions, not verified guarantees: I use them to constrain recommendations, and a recommendation is only ever the cheapest qualifying model among the supported models under these assumptions.
+
 Quality is judged per task type, not globally. Task types: chat, classification/extraction, summarisation, code generation, RAG/Q&A, agentic/multi-step. Quality tiers, highest first: **frontier** (must stay frontier), **good-enough**, **cheapest-that-works**. A model meets a requirement when its tier for that task is at or above the requirement — the requirement is a floor, so the engine can downgrade only to models that clear it.
 
 ## How placements were made

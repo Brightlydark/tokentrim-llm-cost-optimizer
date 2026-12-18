@@ -46,10 +46,31 @@ export interface LineResult {
   label?: string;
   currentModelId: string;
   currentMonthlyUsd: number;
-  recommendedModelId: string;
+  /** False when the current model's tier for this task is below the
+   *  quality requirement. No compliant saving is claimed against a
+   *  non-compliant baseline unless a cheaper qualifying model exists. */
+  meetsQualityRequirement: boolean;
+  /** Cheapest model meeting the quality requirement for this line's token
+   *  mix — never a model below the requirement. Null when no supported
+   *  model meets it. This is the compliant recommendation, which may cost
+   *  more than the current (non-compliant) model; see
+   *  recommendedCompliantMonthlyUsd vs optimisedMonthlyUsd. */
+  recommendedModelId: string | null;
+  /** List-price monthly cost of the recommended compliant model for this
+   *  line, before routing/caching/batch. Null when there is no qualifying
+   *  model. Distinct from optimisedMonthlyUsd: when the current model is
+   *  below the requirement and every qualifying model costs more, this is
+   *  higher than the current cost (upgrading costs extra) while
+   *  optimisedMonthlyUsd stays at the current cost and savings stay 0 —
+   *  no saving is ever claimed by staying non-compliant. */
+  recommendedCompliantMonthlyUsd: number | null;
   recommendationReason: string;
   /** Up to three cheapest models meeting the quality floor, by line cost. */
   topOptions: ModelOption[];
+  /** Cost after claimed lever savings. Never above currentMonthlyUsd, so
+   *  monthlySavingsUsd is never negative. Equals the current cost when no
+   *  compliant saving exists (including a non-compliant baseline whose
+   *  compliant upgrade would cost more). */
   optimisedMonthlyUsd: number;
   monthlySavingsUsd: number;
   /** Unrounded monthly savings x 12. */
@@ -57,7 +78,9 @@ export interface LineResult {
   leverContributionsUsd: LeverContributions;
   /** Lever contributions rounded to cents, residue on the largest lever, so they sum to the rounded total saving. */
   displayLeverContributionsUsd: LeverContributions;
-  /** 20% of optimised spend. Reported separately, never inside the totals above. */
+  /** Illustrative 20% committed-capacity scenario on optimised spend,
+   *  subject to eligibility and negotiated terms — not a guaranteed offer.
+   *  Reported separately, never inside the totals above. */
   committedCapacityAdditionalMonthlyUsd: number;
   notes: string[];
 }

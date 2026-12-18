@@ -3,12 +3,12 @@
 Run all: `npm test` (Vitest). Single file: `npx vitest run src/lib/cost/engine.test.ts`
 (same pattern for the other files). Type-check: `npm run typecheck`. Lint: `npm run lint`.
 
-27 tests across 3 files. Engine tests run against a small fixture catalogue
+44 tests across 4 files. Engine tests run against a small fixture catalogue
 injected into the engine, never the real pricing data, so expected values are
 hand-calculated in the test comments and stay stable when real prices change.
 The only tests that touch real catalogue data are the integrity tests.
 
-## Cost engine (`src/lib/cost/engine.test.ts`, 19 tests)
+## Cost engine (`src/lib/cost/engine.test.ts`, 26 tests)
 
 Fixture models (USD per 1M tokens): A frontier (10/30, cache 12.5/1, batch
 -50%), B good-enough (2/6, cache 2.5/0.2, batch -50%), C cheapest-that-works
@@ -34,6 +34,13 @@ batch (1.8/7 — cheaper input than B, pricier output).
 17. Line schema rejects negative counts, shares outside 0..1, unknown model ids and NaN.
 18. Line schema accepts boundary values 0 and 1.
 19. Engine throws a typed error on invalid input instead of silently coercing.
+20. Current model below the quality requirement with pricier qualifying models: flagged `meetsQualityRequirement: false`, all levers zero (even with prefix/batch shares set), optimised = current ($125) with zero savings, and the recommendation is the cheapest qualifying model (B, `recommendedCompliantMonthlyUsd` $500, reason states upgrading costs $375/month more) — never the non-compliant current model. No false "already cheapest" claim; top options still qualifying-only.
+21. Current model below the requirement with a cheaper qualifying model: flag false but the switch saving is claimed and the qualifying model is recommended.
+22. No supported model meets the requirement: `recommendedModelId` and `recommendedCompliantMonthlyUsd` are null, optimised = current, zero savings, no top options.
+23. Long-context band: base rates below and at the threshold, band rates for the whole request above it, with a disclosure note only above.
+24. Caching and explicit batch above the threshold are valued at long-context cache/batch rates (hand-calculated).
+25. Mixed request lengths, average above the threshold: one averaged line reprices the whole line at band rates (documented single-average-request assumption); the same traffic split into length-band lines prices each band correctly and totals less.
+26. Mixed request lengths, average below the threshold: one averaged line hides the long request at base rates with no disclosure note; split lines surface it at band rates and total materially more.
 
 ## Workload form validation (`src/lib/validation/workload.test.ts`, 5 tests)
 
@@ -42,13 +49,27 @@ Validates `parseWorkload`, the shared Zod schema used by the form and
 NaN, negatives, decimals and zero requests; rejects unknown provider/blank
 model with per-field errors; allows zero output tokens.
 
-## Pricing catalogue (`src/lib/pricing/models.test.ts`, 3 tests)
+## Pricing catalogue (`src/lib/pricing/models.test.ts`, 4 tests)
 
 Unique model ids; positive input/output prices; every entry has an official
 source URL and checked date; cache prices null or positive. Six providers
 covered; flagship/mid/smallest per provider, with DeepSeek honestly
 flagship/smallest only. Every model mapped to a quality tier for every task
-type; requirement-floor checks behave.
+type; requirement-floor checks behave. Long-context bands exist on exactly
+the four models that publish them (OpenAI trio at 272,000 input tokens,
+Claude Haiku 5.5 at 100,000 prompt tokens), with positive band rates and a
+2026-12-17 checked date.
+
+## Workload form helpers (`src/lib/workload-form.test.ts`, 9 tests)
+
+The form's pure logic, extracted from the React component so it can be tested
+without a DOM: the prefilled example converts and analyses end to end;
+percentages convert to 0..1 shares; blank/out-of-range fields produce
+per-field errors instead of silent zeroes; boundary percentages 0 and 100 are
+accepted; a model from another provider is rejected; every selectable
+provider has catalogued models; localStorage serialisation round-trips;
+corrupt or stale persisted state falls back safely; duplicate persisted line
+ids are renumbered.
 
 ## Not yet covered
 
