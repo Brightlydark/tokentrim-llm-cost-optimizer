@@ -3,12 +3,12 @@
 Run all: `npm test` (Vitest). Single file: `npx vitest run src/lib/cost/engine.test.ts`
 (same pattern for the other files). Type-check: `npm run typecheck`. Lint: `npm run lint`.
 
-44 tests across 4 files. Engine tests run against a small fixture catalogue
+60 tests across 6 files. Engine tests run against a small fixture catalogue
 injected into the engine, never the real pricing data, so expected values are
 hand-calculated in the test comments and stay stable when real prices change.
 The only tests that touch real catalogue data are the integrity tests.
 
-## Cost engine (`src/lib/cost/engine.test.ts`, 26 tests)
+## Cost engine (`src/lib/cost/engine.test.ts`, 27 tests)
 
 Fixture models (USD per 1M tokens): A frontier (10/30, cache 12.5/1, batch
 -50%), B good-enough (2/6, cache 2.5/0.2, batch -50%), C cheapest-that-works
@@ -40,7 +40,8 @@ batch (1.8/7 — cheaper input than B, pricier output).
 23. Long-context band: base rates below and at the threshold, band rates for the whole request above it, with a disclosure note only above.
 24. Caching and explicit batch above the threshold are valued at long-context cache/batch rates (hand-calculated).
 25. Mixed request lengths, average above the threshold: one averaged line reprices the whole line at band rates (documented single-average-request assumption); the same traffic split into length-band lines prices each band correctly and totals less.
-26. Mixed request lengths, average below the threshold: one averaged line hides the long request at base rates with no disclosure note; split lines surface it at band rates and total materially more.
+26. `lowSavings` is suppressed when any line is below its quality requirement (non-compliant zero savings is not "already efficient"), while a compliant line with small positive savings still flags it.
+27. Mixed request lengths, average below the threshold: one averaged line hides the long request at base rates with no disclosure note; split lines surface it at band rates and total materially more.
 
 ## Workload form validation (`src/lib/validation/workload.test.ts`, 5 tests)
 

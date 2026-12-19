@@ -535,6 +535,8 @@ export function analyseWorkload(
     committedCapacityAdditionalMonthlyUsd: committed,
     committedCapacityAdditionalAnnualUsd: committed * 12,
     meterlineProminent: monthlySavingsUsd > 1000,
-    lowSavings: monthlySavingsUsd < 50,
+    // Never call a setup "efficient" when a line is below its quality
+    // floor: zero claimed savings there means non-compliant, not optimal.
+    lowSavings: monthlySavingsUsd < 50 && results.every((r) => r.meetsQualityRequirement),
   };
 }

@@ -346,6 +346,40 @@ describe("cost engine: current model below the quality requirement", () => {
     expect(r.topOptions.map((o) => o.modelId)).toEqual(["b", "d", "a"]);
   });
 
+  it("does not flag lowSavings for non-compliant zero savings, but does for compliant small savings", () => {
+    // C ($125) is below the good-enough requirement and no saving is
+    // claimed. That is non-compliant, not "already efficient", so the
+    // low-savings flag (which drives that dashboard copy) stays off.
+    const nonCompliant = analyseWorkload(
+      [line({ currentModelId: "c", repeatedPrefixShare: 0.5, batchEligibleShare: 0.5 })],
+      fixture,
+    );
+    expect(nonCompliant.lines[0].meetsQualityRequirement).toBe(false);
+    expect(nonCompliant.monthlySavingsUsd).toBe(0);
+    expect(nonCompliant.lowSavings).toBe(false);
+
+    // A compliant line with a small positive saving still flags.
+    const compliantSmall = analyseWorkload(
+      [line({ requestsPerMonth: 1_000 })],
+      fixture,
+    );
+    expect(compliantSmall.lines[0].meetsQualityRequirement).toBe(true);
+    expect(compliantSmall.monthlySavingsUsd).toBeGreaterThan(0);
+    expect(compliantSmall.monthlySavingsUsd).toBeLessThan(50);
+    expect(compliantSmall.lowSavings).toBe(true);
+
+    // One non-compliant line suppresses the flag for the whole report.
+    const mixed = analyseWorkload(
+      [
+        line({ id: "ok", requestsPerMonth: 1_000 }),
+        line({ id: "below-floor", currentModelId: "c", requestsPerMonth: 1_000 }),
+      ],
+      fixture,
+    );
+    expect(mixed.monthlySavingsUsd).toBeLessThan(50);
+    expect(mixed.lowSavings).toBe(false);
+  });
+
   it("still claims the switch saving when a qualifying model is cheaper than the non-compliant current", () => {
     // E is cheapest-that-works at 5/5 = $750 for this line; B is
     // good-enough at $500, so switching is both compliant and cheaper.
